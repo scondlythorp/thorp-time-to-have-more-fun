@@ -9,21 +9,28 @@ const BeenThere = () => {
     const fetchData = async () => {
       try {
         const placesArr = await getVisitedPlaces();
-        setPlaces(placesArr);
+        setPlaces(placesArr || []);
       } catch (e) {
-        console.error('📣: fetchData -> e', e);
+        console.error('Error fetching visited places:', e);
       }
     };
 
     fetchData();
 
+    if (!db) {
+      return;
+    }
+
     // Listen for live updates
-    db.collection('places')
+    const unsubscribe = db
+      .collection('places')
       .where('visited', '==', 'Yes')
       .onSnapshot(querySnapshot => {
         const placesArr = snapshotToArray(querySnapshot);
         setPlaces(placesArr);
       });
+
+    return () => unsubscribe();
   }, []);
 
   return (

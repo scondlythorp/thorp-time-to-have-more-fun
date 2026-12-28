@@ -9,21 +9,28 @@ const WantToGo = () => {
     const fetchData = async () => {
       try {
         const placesArr = await getUnvisitedPlaces();
-        setPlaces(placesArr);
+        setPlaces(placesArr || []);
       } catch (e) {
-        console.error('📣: fetchData -> e', e);
+        console.error('Error fetching places:', e);
       }
     };
 
     fetchData();
 
+    if (!db) {
+      return;
+    }
+
     // Listen for live updates
-    db.collection('places')
+    const unsubscribe = db
+      .collection('places')
       .where('visited', '==', 'No')
       .onSnapshot(querySnapshot => {
         const placesArr = snapshotToArray(querySnapshot);
         setPlaces(placesArr);
       });
+
+    return () => unsubscribe();
   }, []);
 
   return (

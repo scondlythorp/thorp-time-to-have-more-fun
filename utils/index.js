@@ -1,33 +1,44 @@
 import EventBus from './EventBus';
-import firebase from 'firebase/app';
-import 'firebase/firestore';
-import 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
-  authDomain: 'time-to-have-more-fun.firebaseapp.com',
-  databaseURL: 'https://time-to-have-more-fun.firebaseio.com',
-  projectId: 'time-to-have-more-fun',
-  storageBucket: 'time-to-have-more-fun.appspot.com',
+  authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+  databaseURL: process.env.FIREBASE_DATABASE_URL,
+  projectId: process.env.FIREBASE_PROJECT_ID,
+  storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
   messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.FIREBASE_APP_ID,
 };
 
-if (!firebase.apps.length) {
-  firebase.initializeApp(firebaseConfig);
+const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
+);
+
+let db = null;
+let auth = null;
+
+if (typeof window !== 'undefined' && isFirebaseConfigured) {
+  const firebase = require('firebase/app');
+  require('firebase/firestore');
+  require('firebase/auth');
+  if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+  }
+  db = firebase.firestore();
+  auth = firebase.auth();
 }
 
-const db = firebase.firestore();
-const auth = firebase.auth();
-
 const snapshotToArray = querySnapshot => {
-  if (!querySnapshot.docs && !querySnapshot.docs.length > 0) {
-    throw new Error('No docs!!');
+  if (!querySnapshot || !querySnapshot.docs) {
+    return [];
   }
   return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 };
 
 const getUnvisitedPlaces = async () => {
+  if (!db) {
+    return [];
+  }
   try {
     const querySnapshot = await db
       .collection('places')
@@ -36,11 +47,15 @@ const getUnvisitedPlaces = async () => {
     const placesArr = snapshotToArray(querySnapshot);
     return placesArr;
   } catch (e) {
-    console.error('📣: fetchData -> e', e);
+    console.error('Error fetching unvisited places:', e);
+    return [];
   }
 };
 
 const getVisitedPlaces = async () => {
+  if (!db) {
+    return [];
+  }
   try {
     const querySnapshot = await db
       .collection('places')
@@ -49,7 +64,8 @@ const getVisitedPlaces = async () => {
     const placesArr = snapshotToArray(querySnapshot);
     return placesArr;
   } catch (e) {
-    console.error('📣: fetchData -> e', e);
+    console.error('Error fetching visited places:', e);
+    return [];
   }
 };
 
@@ -73,24 +89,32 @@ const slugify = str => {
 /* eslint-enable */
 
 const addPlace = async place => {
+  if (!db) {
+    console.warn('Firebase is not configured. Set variables in .env to add places.');
+    return;
+  }
   try {
     await db
       .collection('places')
       .doc(place.id ? place.id : slugify(place.name))
       .set(place);
   } catch (e) {
-    console.error('📣: addPlace -> e', e);
+    console.error('Error adding place:', e);
   }
 };
 
 const deletePlace = async place => {
+  if (!db) {
+    console.warn('Firebase is not configured. Set variables in .env to delete places.');
+    return;
+  }
   try {
     await db
       .collection('places')
       .doc(place.id)
       .delete();
   } catch (e) {
-    console.error('📣: deletePlace -> e', e);
+    console.error('Error deleting place:', e);
   }
 };
 
@@ -129,6 +153,9 @@ const defaultPlace = {
 };
 
 const getPlacesByTags = async tagsToQuery => {
+  if (!db) {
+    return [];
+  }
   try {
     let query = db.collection('places').where('visited', '==', 'No');
 
@@ -143,25 +170,33 @@ const getPlacesByTags = async tagsToQuery => {
     const places = snapshotToArray(querySnapshot);
     return places;
   } catch (e) {
-    console.error('📣: getPlacesByTags -> e', e);
+    console.error('Error querying places:', e);
+    return [];
   }
 };
 
 const login = async ({ email, password }) => {
+  if (!auth) {
+    console.warn('Firebase Auth is not configured.');
+    return;
+  }
   try {
     await auth.signInWithEmailAndPassword(email, password);
   } catch (e) {
     const { code, message } = e;
-    console.error('📣: login -> error', code, message);
+    console.error('Login error:', code, message);
   }
 };
 
 const logout = async () => {
+  if (!auth) {
+    return;
+  }
   try {
     await auth.signOut();
   } catch (e) {
     const { code, message } = e;
-    console.error('📣: logout -> error', code, message);
+    console.error('Logout error:', code, message);
   }
 };
 
@@ -169,6 +204,7 @@ export {
   EventBus,
   db,
   auth,
+  isFirebaseConfigured,
   login,
   logout,
   snapshotToArray,
